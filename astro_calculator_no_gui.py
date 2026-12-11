@@ -147,6 +147,11 @@ def show_results(r, user_input, bortle):
         print(f"\n{BOLD}Вердикт по видимости объекта:{RESET}")
         level, text = r["verdict"]
         print(f"{LEVEL_COLORS[level]}{text}{RESET}")
+        fit_level, fit_percent, fit_text = r["fit"]
+        print(f"\n{BOLD}Поле зрения и размер объекта:{RESET}")
+        print(f"{LEVEL_COLORS[fit_level]}{fit_text}{RESET}")
+        if r["fit_hint_eyepiece"]:
+            print(f"{YELLOW}Чтобы объект поместился, попробуйте окуляр около {r['fit_hint_eyepiece']} мм.{RESET}")
     else:
         print(f"{YELLOW}⚠️  Объект «{user_input}» не найден в базе (или в базе нет его яркости/размера).{RESET}")
         print(f"{YELLOW}Данные по планетам и Луне выше от этого не зависят.{RESET}")

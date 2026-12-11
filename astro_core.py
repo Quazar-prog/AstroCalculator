@@ -24,6 +24,17 @@ except ImportError:
 # Типы объектов OpenNGC, для которых действует поправка поверхностной яркости
 # (галактики и туманности)
 EXTENDED_TYPES = {"G", "GPAIR", "GTRPL", "GGROUP", "NEB", "HII", "RFN", "EMN", "SNR", "PN", "CL+N"}
+GALAXY_TYPES = {"G", "GPAIR", "GTRPL", "GGROUP"}
+NEBULA_TYPES = {"NEB", "HII", "RFN", "EMN", "SNR", "PN", "CL+N"}
+
+
+def object_kind(obj_type):
+    """Вид объекта по типу из каталога: 'galaxy', 'nebula' или 'star' (скопления, звёзды и т.п.)"""
+    if obj_type in GALAXY_TYPES:
+        return "galaxy"
+    if obj_type in NEBULA_TYPES:
+        return "nebula"
+    return "star"
 
 
 # ---------- Файлы и база данных ----------
@@ -50,6 +61,7 @@ def load_astro_base(file_name="ngc.csv"):
                 obj_id = row["Name"].strip().upper()
                 mag_str = (row["V-Mag"] or row["B-Mag"] or "").strip().replace(",", ".")
                 size_str = (row["MajAx"] or "").strip().replace(",", ".")
+                minor_str = (row["MinAx"] or "").strip().replace(",", ".")
                 if not (mag_str and size_str):
                     continue
 
@@ -57,6 +69,12 @@ def load_astro_base(file_name="ngc.csv"):
                 size = float(size_str)
                 if size <= 0:      # нулевой размер ломает логарифм
                     continue
+                try:
+                    minor = float(minor_str)
+                except ValueError:
+                    minor = 0.0
+                if minor <= 0 or minor > size:   # нет малой оси в каталоге — считаем объект круглым
+                    minor = size
 
                 common_name = (row["Common names"] or "").strip()
                 if not common_name:
@@ -66,6 +84,7 @@ def load_astro_base(file_name="ngc.csv"):
                     "name": common_name,
                     "mag": mag,
                     "size": size,
+                    "minor": minor,
                     "type": (row["Type"] or "").strip().upper(),
                 }
             except (ValueError, KeyError, TypeError):
@@ -280,6 +299,17 @@ def deep_sky_verdict(exit_pupil, sb_object, sky_brightness):
     return "great", "✨ ОТЛИЧНО ВИДНО: Превосходный контраст! Объект будет сочно и ярко выделяться на темном небе."
 
 
+def fit_verdict(true_fov, size_arcmin):
+    """Какая часть объекта помещается в поле зрения (по большей оси).
+    Возвращает (уровень, процент, текст). Границы: 80–100 / 50–79 / 0–49 %."""
+    percent = min(100, int(true_fov * 60 / size_arcmin * 100))
+    if percent >= 80:
+        return "great", percent, f"🔭 ПОМЕЩАЕТСЯ: объект хорошо виден целиком ({percent}% объекта в поле зрения)."
+    if percent >= 50:
+        return "mid", percent, f"🔭 ПОМЕЩАЕТСЯ ЛИШЬ НАПОЛОВИНУ: в поле зрения примерно {percent}% объекта."
+    return "bad", percent, f"🔭 ВИДНА МЕНЬШЕ ПОЛОВИНЫ: в поле зрения только {percent}% объекта."
+
+
 def planet_cheatsheet(current_mag):
     """
     Шпаргалка наблюдателя. Возвращает (вступление или None, список (объект, текст)).
@@ -349,14 +379,25 @@ def calculate_telescope(aperture, focal_scope, focal_eyepiece, afov, barlow, bor
     obj_name = "Объект не найден в базе"
     object_found = obj_choice in base
     verdict = None
+    fit = None
+    fit_hint_eyepiece = None
+    obj_kind = None
     if object_found:
         obj_data = base[obj_choice]
-        area = math.pi * ((obj_data["size"] * 60) / 2) ** 2
+        # площадь эллипса по большой и малой осям (раньше брали круг по большой оси — это завышало площадь)
+        area = math.pi * (obj_data["size"] * 60 / 2) * (obj_data["minor"] * 60 / 2)
         sb_object = round(obj_data["mag"] + 2.5 * math.log10(area), 1)
         obj_name = obj_data["name"]
+        obj_kind = object_kind(obj_data["type"])
         if obj_data["type"] in EXTENDED_TYPES:
             sb_object = round(sb_object - 1.0, 1)
         verdict = deep_sky_verdict(exit_pupil, sb_object, sky_brightness)
+        fit = fit_verdict(true_fov, obj_data["size"])
+        if fit[1] < 80:
+            # какой окуляр нужен, чтобы объект поместился почти целиком (80% по большой оси)
+            need_fov = obj_data["size"] / 60 / 0.8            # градусы
+            need_mag = afov / need_fov
+            fit_hint_eyepiece = round(focal_eff / need_mag)   # фокус окуляра, мм
 
     return {
         "focal_eff": focal_eff,
@@ -371,7 +412,10 @@ def calculate_telescope(aperture, focal_scope, focal_eyepiece, afov, barlow, bor
         "object_found": object_found,
         "obj_name": obj_name,
         "obj_choice": obj_choice,
+        "obj_kind": obj_kind,
         "sb_object": sb_object,
         "verdict": verdict,
+        "fit": fit,
+        "fit_hint_eyepiece": fit_hint_eyepiece,
         "cheatsheet": planet_cheatsheet(current_mag),
     }

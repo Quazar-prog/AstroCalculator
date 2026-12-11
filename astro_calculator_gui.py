@@ -226,6 +226,15 @@ class App(ctk.CTk):
         except Exception as e:
             print("Ищу по пути:", core.resource_path("images/telescope.png"))
             print("Ошибка загрузки telescope.png:", repr(e))
+        # картинки туманности и галактики для блока «наблюдение глубокого космоса»
+        self.deep_px = int(90 * scale)
+        for key in ("nebula", "galaxy", "star"):
+            try:
+                img = Image.open(core.resource_path(f"images/{key}.png")).convert("RGBA")
+                img = img.resize((self.deep_px, self.deep_px), Image.LANCZOS)
+                self.icons[key] = ImageTk.PhotoImage(img)
+            except (FileNotFoundError, OSError):
+                pass   # нет картинки — блок выведется обычными строками
 
     def write_icon_line(self, key, text, color=None, strip=True):
         """Строка со значком планеты слева. Без картинки выводит обычный текст"""
@@ -242,8 +251,9 @@ class App(ctk.CTk):
             self.out.insert("end", clean(text) + "\n", color if color else ())
         self.out.configure(state="disabled")
         self.out.see("end")
-    def write_telescope_block(self, lines):
-        icon = self.icons.get("telescope")
+    def write_telescope_block(self, lines, key="telescope"):
+        """Блок: картинка слева, зелёные строки справа (телескоп, туманность или галактика)"""
+        icon = self.icons.get(key)
         box = self.out._textbox
         self.out.configure(state="normal")
         if icon and lines:
@@ -336,12 +346,25 @@ class App(ctk.CTk):
         self.write()
         self.write_heading("НАБЛЮДЕНИЕ ГЛУБОКОГО КОСМОСА", "green")
         if r["object_found"]:
-            self.write(f"Выбран объект: {r['obj_name']} ({r['obj_choice']})", "green")
-            self.write(f"Поверхностная яркость объекта: {r['sb_object']} mag/arcsec²", "green")
-            self.write(f"Яркость фона неба (Бортль {bortle}): {r['sky_brightness']} mag/arcsec²", "green")
+            deep_lines = [
+                f"Выбран объект: {r['obj_name']} ({r['obj_choice']})",
+                f"Поверхностная яркость объекта: {r['sb_object']} mag/arcsec²",
+                f"Яркость фона неба (Бортль {bortle}): {r['sky_brightness']} mag/arcsec²",
+            ]
+            if r["obj_kind"]:
+                self.write_telescope_block(deep_lines, key=r["obj_kind"])
+            else:
+                for line in deep_lines:
+                    self.write(line, "green")
+           
             level, text = r["verdict"]
             self.write("\nВердикт по видимости объекта:")
             self.write(clean(text).strip(), LEVEL_COLOR[level])
+            fit_level, fit_percent, fit_text = r["fit"]
+            self.write("\nПоле зрения и размер объекта:")
+            self.write(clean(fit_text).strip(), LEVEL_COLOR[fit_level])
+            if r["fit_hint_eyepiece"]:
+                self.write(f"Чтобы объект поместился, попробуйте окуляр около {r['fit_hint_eyepiece']} мм.", "yellow")
         elif user_input:
             self.write(f"⚠️  Объект «{user_input}» не найден в базе (или в базе нет его яркости/размера).", "yellow")
         else:
