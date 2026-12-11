@@ -11,6 +11,12 @@
 * **Консольная версия (`astro_calculator_no_gui.py`)** — сверхлёгкий интерфейс для терминала Linux (удобно запускать по SSH или на слабых системах без графического окружения).
 ---
 
+
+## 📸 Скриншоты<img width="1887" height="965" alt="Снимок экрана 2026-12-11 203550" src="https://github.com/user-attachments/assets/3ebae4e2-15ef-43ae-a3a6-aca5f5535f24" />
+<img width="1903" height="951" alt="Снимок экрана 2026-12-11 203534" src="https://github.com/user-attachments/assets/252ea97a-ea5e-4d54-9da7-2731c1b208af" />
+
+
+
 ## ✨ Возможности
 
 * **Расчёт оптики телескопа:**
